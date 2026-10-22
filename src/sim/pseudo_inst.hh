@@ -41,6 +41,8 @@
 #ifndef __SIM_PSEUDO_INST_HH__
 #define __SIM_PSEUDO_INST_HH__
 
+#include <ctime>
+
 #include <gem5/asm/generic/m5ops.h>
 
 #include "base/bitfield.hh"
@@ -114,7 +116,8 @@ void m5Syscall(ThreadContext *tc);
 void togglesync(ThreadContext *tc);
 void triggerWorkloadEvent(ThreadContext *tc);
 void m5Hypercall(ThreadContext *tc, uint64_t hypercall_id);
-
+void regionDefine(ThreadContext *tc, uint64_t id, uint64_t base,
+                  uint64_t tamanho);
 /**
  * Execute a decoded M5 pseudo instruction
  *
@@ -233,7 +236,10 @@ pseudoInstWork(ThreadContext *tc, uint8_t func, uint64_t &result)
         invokeSimcall<ABI>(tc, workend);
         return true;
 
-      case M5OP_RESERVED1:
+      case M5OP_REGION:
+          invokeSimcall<ABI>(tc, regionDefine);
+          return true;
+
       case M5OP_RESERVED2:
       case M5OP_RESERVED3:
       case M5OP_RESERVED4:

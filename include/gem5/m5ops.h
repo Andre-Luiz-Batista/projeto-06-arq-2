@@ -84,6 +84,9 @@ void m5_workload();
  * does not have _semi, but we felt that ifdefing them out could cause more
  * trouble tham leaving them in.
  */
+
+void m5_region(uint64_t id, uint64_t base, uint64_t tamanho);
+
 #define M5OP(name, func) __typeof__(name) M5OP_MERGE_TOKENS(name, _addr); \
                          __typeof__(name) M5OP_MERGE_TOKENS(name, _semi);
 M5OP_FOREACH
