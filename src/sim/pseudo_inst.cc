@@ -616,5 +616,15 @@ m5Hypercall(ThreadContext *tc, uint64_t hypercall_id)
     curTick(),0, std::map<std::string, std::string>(), hypercall_id, true);
 }
 
+void
+regionDefine(ThreadContext *tc, uint64_t id, uint64_t base, uint64_t tamanho)
+{
+    DPRINTF(PseudoInst, "regionDefine(%llu, %#llx, %llu)\n",
+            (unsigned long long)id, (unsigned long long)base,
+            (unsigned long long)tamanho);
+
+    warn_once("RegionProfiler ainda não implementado");
+}
+
 } // namespace pseudo_inst
 } // namespace gem5
