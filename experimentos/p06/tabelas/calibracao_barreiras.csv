@@ -1,0 +1,5 @@
+cpu,p,repeticoes,sim_ticks,sim_freq,cb_ns,evidencia
+TimingSimpleCPU,1,10000,270198000,1000000000000,27.01980000,resultados/calibra-barreira-p1-r10000
+TimingSimpleCPU,2,10000,585272500,1000000000000,58.52725000,resultados/calibra-barreira-p2-r10000
+TimingSimpleCPU,4,10000,650265000,1000000000000,65.02650000,resultados/calibra-barreira-p4-r10000
+TimingSimpleCPU,8,10000,786944500,1000000000000,78.69445000,resultados/calibra-barreira-p8-r10000
