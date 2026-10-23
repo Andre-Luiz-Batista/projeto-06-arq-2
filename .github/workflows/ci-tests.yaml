@@ -79,7 +79,7 @@ jobs:
             matrix:
                 type: [fast, opt]
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/ubuntu-24.04_all-dependencies:latest
         needs: [pre-commit] # only runs if pre-commit passes.
         timeout-minutes: 60
@@ -137,7 +137,7 @@ jobs:
         # with Clang. It compiles build/ALL/gem5.fast to maximize the change
         # for compilation error to be exposed.
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/clang-version-19:latest
         needs: [pre-commit]
         timeout-minutes: 90
@@ -191,7 +191,7 @@ jobs:
 
     testlib-quick-gem5-builds:
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/ubuntu-24.04_all-dependencies:latest
         needs: [pre-commit, testlib-quick-matrix, get-date]
         strategy:
@@ -236,7 +236,7 @@ jobs:
     testlib-quick-execution:
         name: quick-tests
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/ubuntu-24.04_all-dependencies:latest
         needs: [pre-commit, testlib-quick-matrix, testlib-quick-gem5-builds]
         timeout-minutes: 360 # 6 hours
@@ -283,6 +283,7 @@ jobs:
                   retention-days: 30
 
     gpu-tests:
+        if: github.repository == 'gem5/gem5'
         runs-on: [self-hosted, linux, x64]
         container: ghcr.io/gem5/gcn-gpu:latest
         timeout-minutes: 180
