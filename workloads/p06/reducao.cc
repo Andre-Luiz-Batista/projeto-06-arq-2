@@ -138,6 +138,18 @@ struct alignas(4096) Contador
     std::atomic<uint64_t> valor{0};
 };
 
+struct alignas(4096) Sincronizacao
+{
+    Barreira barreira;
+    std::atomic<bool> iniciar{false};
+    std::atomic<bool> cancelar{false};
+    std::atomic<unsigned> prontas{0};
+
+    explicit Sincronizacao(unsigned threads) : barreira(threads)
+    {
+    }
+};
+
 }
 
 uint64_t
@@ -171,16 +183,25 @@ reduz(const uint64_t *v, const Config &c)
     }
 
     auto contador = std::make_unique<Contador>();
-    auto barreira = std::make_unique<Barreira>(c.threads);
+    auto sinc = std::make_unique<Sincronizacao>(c.threads);
+    auto *barreira = &sinc->barreira;
+    auto &iniciar = sinc->iniciar;
+    auto &cancelar = sinc->cancelar;
 
-    std::atomic<bool> iniciar{false};
-    std::atomic<bool> cancelar{false};
+#ifdef USE_M5OPS
+    P06_REGION(P06_REG_VETOR, v, c.n * sizeof(uint64_t));
+    P06_REGION(P06_REG_PARCIAIS, parciais.get(), tamanho);
+    P06_REGION(P06_REG_CONTADOR, contador.get(), sizeof(Contador));
+    P06_REGION(P06_REG_SINC, sinc.get(), sizeof(Sincronizacao));
+#endif
     std::vector<std::thread> threads;
     threads.reserve(c.threads - 1);
 
     try {
         for (unsigned t = 1; t < c.threads; ++t) {
             threads.emplace_back([&, t] {
+                sinc->prontas.fetch_add(1, std::memory_order_release);
+
                 while (!iniciar.load(std::memory_order_acquire)) {
                 }
 
@@ -201,12 +222,23 @@ reduz(const uint64_t *v, const Config &c)
         throw;
     }
 
+    while (sinc->prontas.load(std::memory_order_acquire) != c.threads - 1) {
+    }
+
+#ifdef USE_M5OPS
+    m5_reset_stats(0, 0);
+#endif
+
     iniciar.store(true, std::memory_order_release);
     corpo(0, v, c, M, parciais.get(), passo, contador->valor, *barreira);
 
     for (auto &thread : threads) {
         thread.join();
     }
+
+#ifdef USE_M5OPS
+    m5_dump_stats(0, 0);
+#endif
 
     if (c.metodo == Metodo::Arvore) {
         return parciais.get()[0];
