@@ -185,10 +185,170 @@ calibra_atomicos(uint64_t repeticoes)
 
 }
 
+
+namespace
+{
+
+int
+calibra_custo(bool arvore, unsigned participantes, uint64_t blocos)
+{
+    struct alignas(64) Parcial
+    {
+        uint64_t valor = 0;
+    };
+
+    struct alignas(64) Celula
+    {
+        std::atomic<uint64_t> valor{0};
+    };
+
+    if (blocos > std::numeric_limits<size_t>::max() / sizeof(Parcial)) {
+        throw std::length_error("Quantidade de blocos grande demais");
+    }
+
+    auto parciais = std::make_unique<Parcial[]>(arvore ? blocos : 1);
+    auto contadores = std::make_unique<Celula[]>(participantes);
+    Barreira barreira(participantes);
+
+    std::atomic<bool> iniciar{false};
+    std::atomic<bool> cancelar{false};
+    std::atomic<unsigned> prontas{0};
+    std::atomic<unsigned> terminadas{0};
+    std::vector<std::thread> threads;
+    threads.reserve(participantes - 1);
+
+    uint64_t esperado = blocos;
+    if (arvore) {
+        esperado = 0;
+        for (uint64_t b = 0; b < blocos; ++b) {
+            esperado += b + 1;
+        }
+    }
+
+    auto corpo = [&](unsigned t) {
+        bool sentido_local = false;
+
+        if (arvore) {
+            for (uint64_t b = t; b < blocos; b += participantes) {
+                parciais[b].valor = b + 1;
+            }
+
+            barreira.esperar(sentido_local);
+
+            for (uint64_t d = 1; d < blocos;) {
+                const uint64_t pares = (blocos - 1) / d / 2 + (blocos > d);
+
+                for (uint64_t k = t; k < pares; k += participantes) {
+                    const uint64_t i = 2 * d * k;
+                    if (i < blocos && d < blocos - i) {
+                        parciais[i].valor += parciais[i + d].valor;
+                    }
+                }
+
+                barreira.esperar(sentido_local);
+
+                if (d > blocos / 2) {
+                    break;
+                }
+                d *= 2;
+            }
+        } else {
+            for (uint64_t b = t; b < blocos; b += participantes) {
+                contadores[t].valor.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+
+        terminadas.fetch_add(1, std::memory_order_release);
+    };
+
+    try {
+        for (unsigned t = 1; t < participantes; ++t) {
+            threads.emplace_back([&, t] {
+                prontas.fetch_add(1, std::memory_order_release);
+
+                while (!iniciar.load(std::memory_order_acquire)) {
+                }
+
+                if (!cancelar.load(std::memory_order_relaxed)) {
+                    corpo(t);
+                }
+            });
+        }
+    } catch (...) {
+        cancelar.store(true, std::memory_order_relaxed);
+        iniciar.store(true, std::memory_order_release);
+
+        for (auto &thread : threads) {
+            thread.join();
+        }
+
+        throw;
+    }
+
+    while (prontas.load(std::memory_order_acquire) != participantes - 1) {
+    }
+
+#ifdef USE_M5OPS
+    m5_reset_stats(0, 0);
+#endif
+
+    iniciar.store(true, std::memory_order_release);
+    corpo(0);
+
+    while (terminadas.load(std::memory_order_acquire) != participantes) {
+    }
+
+#ifdef USE_M5OPS
+    m5_dump_stats(0, 0);
+#endif
+
+    for (auto &thread : threads) {
+        thread.join();
+    }
+
+    uint64_t obtido = 0;
+    if (arvore) {
+        obtido = parciais[0].valor;
+    } else {
+        for (unsigned t = 0; t < participantes; ++t) {
+            obtido += contadores[t].valor.load(std::memory_order_relaxed);
+        }
+    }
+
+    const bool correto = obtido == esperado;
+
+    std::cout << "modo=" << (arvore ? "parciais" : "atomico-local")
+              << " P=" << participantes
+              << " M=" << blocos
+              << " obtido=" << obtido
+              << " esperado=" << esperado
+              << (correto ? " OK\n" : " ERRO\n");
+
+    return correto ? 0 : 1;
+}
+
+}
+
 int
 main(int argc, char **argv)
 {
     try {
+        if (argc == 4 &&
+            (std::string(argv[1]) == "parciais" ||
+             std::string(argv[1]) == "atomico-local")) {
+            const uint64_t participantes = le_numero(argv[2]);
+            const uint64_t blocos = le_numero(argv[3]);
+
+            if (participantes == 0 || blocos == 0 ||
+                participantes > std::numeric_limits<unsigned>::max()) {
+                throw std::invalid_argument("P ou M fora do intervalo");
+            }
+
+            return calibra_custo(
+                std::string(argv[1]) == "parciais",
+                static_cast<unsigned>(participantes), blocos);
+        }
+
         if (argc == 3 && std::string(argv[1]) == "atomicos") {
             const uint64_t repeticoes = le_numero(argv[2]);
 

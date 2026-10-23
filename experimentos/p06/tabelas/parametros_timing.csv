@@ -1,0 +1,5 @@
+cpu,p,m1,m2,cp_ns,ca_ns,cb_ns,tx_ns,hipotese_ca
+TimingSimpleCPU,1,64,256,36.189897916666666,20.151041666666664,27.0198,17.0082,atomico_privado_sem_disputa
+TimingSimpleCPU,2,128,512,50.15336197916667,20.135416666666668,58.52725,17.0082,atomico_privado_sem_disputa
+TimingSimpleCPU,4,256,1024,62.45805729166666,20.000000000000004,65.0265,17.0082,atomico_privado_sem_disputa
+TimingSimpleCPU,8,512,2048,64.4719328125,19.999999999999996,78.69445,17.0082,atomico_privado_sem_disputa
