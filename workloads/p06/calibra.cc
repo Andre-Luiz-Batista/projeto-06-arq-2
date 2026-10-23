@@ -1,0 +1,122 @@
+#include <charconv>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+
+#include "reducao.h"
+
+namespace
+{
+
+uint64_t
+le_numero(const char *texto)
+{
+    const std::string argumento(texto);
+    uint64_t numero = 0;
+    const auto resultado = std::from_chars(
+        argumento.data(), argumento.data() + argumento.size(), numero);
+
+    if (resultado.ec != std::errc() ||
+        resultado.ptr != argumento.data() + argumento.size()) {
+        throw std::invalid_argument("Argumento numerico invalido");
+    }
+
+    return numero;
+}
+
+}
+
+int
+main(int argc, char **argv)
+{
+    try {
+        if (argc != 5) {
+            throw std::invalid_argument(
+                "Uso: calibra N uniform|ramp semente repeticoes");
+        }
+
+        Config c{};
+        c.n = le_numero(argv[1]);
+        c.bloco = c.n;
+        c.threads = 1;
+        c.metodo = Metodo::Arvore;
+        c.pad = false;
+        c.semente = le_numero(argv[3]);
+
+        const std::string custo(argv[2]);
+        if (custo == "uniform") {
+            c.custo = Custo::Uniforme;
+        } else if (custo == "ramp") {
+            c.custo = Custo::Rampa;
+        } else {
+            throw std::invalid_argument("Custo deve ser uniform ou ramp");
+        }
+
+        const uint64_t repeticoes = le_numero(argv[4]);
+        const size_t limite = std::numeric_limits<size_t>::max();
+
+        if (c.n == 0 || repeticoes == 0 ||
+            c.n > (limite - 4095) / sizeof(uint64_t) ||
+            c.n > std::numeric_limits<uint64_t>::max() / 7) {
+            throw std::invalid_argument("N ou repeticoes fora do intervalo");
+        }
+
+        const size_t tamanho = size_t(c.n) * sizeof(uint64_t);
+        const size_t tamanho_alinhado = (tamanho + 4095) / 4096 * 4096;
+        void *memoria = std::aligned_alloc(4096, tamanho_alinhado);
+
+        if (memoria == nullptr) {
+            throw std::bad_alloc();
+        }
+
+        std::unique_ptr<uint64_t, decltype(&std::free)> vetor(
+            static_cast<uint64_t *>(memoria), &std::free);
+
+        uint64_t estado = c.semente;
+        for (size_t i = 0; i < tamanho_alinhado / sizeof(uint64_t); ++i) {
+            estado = estado * 6364136223846793005ULL + 1;
+            vetor.get()[i] = estado;
+        }
+
+        uint64_t acumulado = 0;
+
+#ifdef USE_M5OPS
+        m5_reset_stats(0, 0);
+#endif
+
+        for (uint64_t r = 0; r < repeticoes; ++r) {
+            uint64_t soma = 0;
+
+            for (uint64_t i = 0; i < c.n; ++i) {
+                soma += f(vetor.get()[i], i, c);
+            }
+
+            acumulado += soma;
+        }
+
+#ifdef USE_M5OPS
+        m5_dump_stats(0, 0);
+#endif
+
+        const uint64_t referencia = reduz_seq(vetor.get(), c) * repeticoes;
+        const bool correto = acumulado == referencia;
+
+        std::cout << "modo=local"
+                  << " N=" << c.n
+                  << " P=1"
+                  << " custo=" << argv[2]
+                  << " repeticoes=" << repeticoes
+                  << " soma=" << acumulado
+                  << " referencia=" << referencia
+                  << (correto ? " OK\n" : " ERRO\n");
+
+        return correto ? 0 : 1;
+    } catch (const std::exception &erro) {
+        std::cerr << erro.what() << '\n';
+        return 1;
+    }
+}

@@ -26,3 +26,15 @@ bin/reduz: $(FONTES) $(CABECALHOS) $(LIBM5) ../../include/gem5/m5ops.h ../../inc
 
 bin/reduz-tsan: $(FONTES) $(CABECALHOS) | bin
 	$(CXX) -g -O1 -std=c++17 -Wall -Wextra -pthread -fsanitize=thread $(FONTES) -o $@
+
+.PHONY: calibra-nativo calibra
+
+calibra-nativo: bin/calibra-nativo
+
+calibra: bin/calibra
+
+bin/calibra-nativo: reducao.cc calibra.cc $(CABECALHOS) | bin
+	$(CXX) $(CXXFLAGS) reducao.cc calibra.cc -o $@
+
+bin/calibra: reducao.cc calibra.cc $(CABECALHOS) $(LIBM5) ../../include/gem5/m5ops.h ../../include/gem5/p06_regions.h | bin
+	$(CXX) $(CXXFLAGS) -static -DUSE_M5OPS -I../../include reducao.cc calibra.cc $(LIBM5) -o $@
