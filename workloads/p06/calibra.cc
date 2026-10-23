@@ -7,6 +7,10 @@
 #include <string>
 #include <system_error>
 
+#include <thread>
+#include <vector>
+
+#include "barreira.h"
 #include "reducao.h"
 
 namespace
@@ -30,10 +34,106 @@ le_numero(const char *texto)
 
 }
 
+
+namespace
+{
+
+int
+calibra_barreira(unsigned participantes, uint64_t repeticoes)
+{
+    Barreira barreira(participantes);
+    std::atomic<bool> iniciar{false};
+    std::atomic<bool> cancelar{false};
+    std::atomic<unsigned> prontas{0};
+    std::vector<uint64_t> realizadas(participantes, 0);
+    std::vector<std::thread> threads;
+    threads.reserve(participantes - 1);
+
+    auto corpo = [&](unsigned t) {
+        bool sentido_local = false;
+
+        for (uint64_t r = 0; r < repeticoes; ++r) {
+            barreira.esperar(sentido_local);
+        }
+
+        realizadas[t] = repeticoes;
+    };
+
+    try {
+        for (unsigned t = 1; t < participantes; ++t) {
+            threads.emplace_back([&, t] {
+                prontas.fetch_add(1, std::memory_order_release);
+
+                while (!iniciar.load(std::memory_order_acquire)) {
+                }
+
+                if (!cancelar.load(std::memory_order_relaxed)) {
+                    corpo(t);
+                }
+            });
+        }
+    } catch (...) {
+        cancelar.store(true, std::memory_order_relaxed);
+        iniciar.store(true, std::memory_order_release);
+
+        for (auto &thread : threads) {
+            thread.join();
+        }
+
+        throw;
+    }
+
+    while (prontas.load(std::memory_order_acquire) != participantes - 1) {
+    }
+
+#ifdef USE_M5OPS
+    m5_reset_stats(0, 0);
+#endif
+
+    iniciar.store(true, std::memory_order_release);
+    corpo(0);
+
+#ifdef USE_M5OPS
+    m5_dump_stats(0, 0);
+#endif
+
+    for (auto &thread : threads) {
+        thread.join();
+    }
+
+    bool correto = true;
+    for (uint64_t quantidade : realizadas) {
+        correto = correto && quantidade == repeticoes;
+    }
+
+    std::cout << "modo=barreira"
+              << " P=" << participantes
+              << " repeticoes=" << repeticoes
+              << (correto ? " OK\n" : " ERRO\n");
+
+    return correto ? 0 : 1;
+}
+
+}
+
 int
 main(int argc, char **argv)
 {
     try {
+        if (argc == 4 && std::string(argv[1]) == "barreira") {
+            const uint64_t participantes = le_numero(argv[2]);
+            const uint64_t repeticoes = le_numero(argv[3]);
+
+            if (participantes == 0 || repeticoes == 0 ||
+                participantes > std::numeric_limits<unsigned>::max()) {
+                throw std::invalid_argument(
+                    "P ou repeticoes fora do intervalo");
+            }
+
+            return calibra_barreira(
+                static_cast<unsigned>(participantes), repeticoes);
+        }
+
         if (argc != 5) {
             throw std::invalid_argument(
                 "Uso: calibra N uniform|ramp semente repeticoes");

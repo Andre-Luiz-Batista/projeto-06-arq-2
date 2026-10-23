@@ -15,6 +15,9 @@ ap.add_argument("--cpu", choices=["timing", "o3"], default="timing")
 ap.add_argument("--l2-size", default="1MiB")
 ap.add_argument("--no-profiler", action="store_true")
 ap.add_argument("--calibra-repeticoes", type=int)
+ap.add_argument(
+    "--calibra-modo", choices=["local", "barreira"], default="local"
+)
 ap.add_argument("binary")
 args = ap.parse_args()
 
@@ -80,15 +83,26 @@ cmd = [
 if args.calibra_repeticoes is not None:
     if args.calibra_repeticoes <= 0:
         ap.error("--calibra-repeticoes deve ser positivo")
-    if args.threads != 1 or not args.no_profiler:
-        ap.error("Calibracao local exige --threads 1 e --no-profiler")
-    cmd = [
-        args.binary,
-        str(args.size),
-        args.cost,
-        str(args.seed),
-        str(args.calibra_repeticoes),
-    ]
+    if not args.no_profiler:
+        ap.error("Calibracao exige --no-profiler")
+
+    if args.calibra_modo == "local":
+        if args.threads != 1:
+            ap.error("Calibracao local exige --threads 1")
+        cmd = [
+            args.binary,
+            str(args.size),
+            args.cost,
+            str(args.seed),
+            str(args.calibra_repeticoes),
+        ]
+    else:
+        cmd = [
+            args.binary,
+            "barreira",
+            str(args.threads),
+            str(args.calibra_repeticoes),
+        ]
 
 system.workload = SEWorkload.init_compatible(args.binary)
 processo = Process(cmd=cmd, executable=args.binary)
