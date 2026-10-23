@@ -185,7 +185,6 @@ calibra_atomicos(uint64_t repeticoes)
 
 }
 
-
 namespace
 {
 
@@ -266,8 +265,7 @@ calibra_custo(bool arvore, unsigned participantes, uint64_t blocos)
             threads.emplace_back([&, t] {
                 prontas.fetch_add(1, std::memory_order_release);
 
-                while (!iniciar.load(std::memory_order_acquire)) {
-                }
+                while (!iniciar.load(std::memory_order_acquire)) {}
 
                 if (!cancelar.load(std::memory_order_relaxed)) {
                     corpo(t);
@@ -285,8 +283,7 @@ calibra_custo(bool arvore, unsigned participantes, uint64_t blocos)
         throw;
     }
 
-    while (prontas.load(std::memory_order_acquire) != participantes - 1) {
-    }
+    while (prontas.load(std::memory_order_acquire) != participantes - 1) {}
 
 #ifdef USE_M5OPS
     m5_reset_stats(0, 0);
@@ -295,8 +292,7 @@ calibra_custo(bool arvore, unsigned participantes, uint64_t blocos)
     iniciar.store(true, std::memory_order_release);
     corpo(0);
 
-    while (terminadas.load(std::memory_order_acquire) != participantes) {
-    }
+    while (terminadas.load(std::memory_order_acquire) != participantes) {}
 
 #ifdef USE_M5OPS
     m5_dump_stats(0, 0);
@@ -318,24 +314,21 @@ calibra_custo(bool arvore, unsigned participantes, uint64_t blocos)
     const bool correto = obtido == esperado;
 
     std::cout << "modo=" << (arvore ? "parciais" : "atomico-local")
-              << " P=" << participantes
-              << " M=" << blocos
-              << " obtido=" << obtido
-              << " esperado=" << esperado
+              << " P=" << participantes << " M=" << blocos
+              << " obtido=" << obtido << " esperado=" << esperado
               << (correto ? " OK\n" : " ERRO\n");
 
     return correto ? 0 : 1;
 }
 
-}
+} // namespace
 
 int
 main(int argc, char **argv)
 {
     try {
-        if (argc == 4 &&
-            (std::string(argv[1]) == "parciais" ||
-             std::string(argv[1]) == "atomico-local")) {
+        if (argc == 4 && (std::string(argv[1]) == "parciais" ||
+                          std::string(argv[1]) == "atomico-local")) {
             const uint64_t participantes = le_numero(argv[2]);
             const uint64_t blocos = le_numero(argv[3]);
 
@@ -344,9 +337,8 @@ main(int argc, char **argv)
                 throw std::invalid_argument("P ou M fora do intervalo");
             }
 
-            return calibra_custo(
-                std::string(argv[1]) == "parciais",
-                static_cast<unsigned>(participantes), blocos);
+            return calibra_custo(std::string(argv[1]) == "parciais",
+                                 static_cast<unsigned>(participantes), blocos);
         }
 
         if (argc == 3 && std::string(argv[1]) == "atomicos") {
