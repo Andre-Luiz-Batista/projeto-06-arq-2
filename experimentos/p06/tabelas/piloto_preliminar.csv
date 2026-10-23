@@ -1,0 +1,9 @@
+n,b,p,metodo,tempo_s,speedup,commit,funcional,validacao_regioes,sem_profiler,evidencia
+32768,1024,1,atomic,0.0025936695,1.0,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/atomic-p1-b1024
+32768,64,1,atomic,0.002618644,1.0,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/atomic-p1-b64
+32768,1024,4,atomic,0.000690115,3.7583149185280713,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/atomic-p4-b1024
+32768,64,4,atomic,0.0006688715,3.9150180565325328,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/atomic-p4-b64
+32768,1024,1,tree,0.0025955415,1.0,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/tree-p1-b1024
+32768,64,1,tree,0.002638595,1.0,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/tree-p1-b64
+32768,1024,4,tree,0.00070107,3.702257263896615,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/tree-p4-b1024
+32768,64,4,tree,0.000677235,3.8961291132324822,b97cb30c4dd33cac511d671d198c27b6137784a8,OK,PENDENTE,True,/home/guilh/projetos/gem5-p06/experimentos/p06/resultados/piloto-preliminar/tree-p4-b64
