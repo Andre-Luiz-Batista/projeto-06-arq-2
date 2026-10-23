@@ -8,6 +8,7 @@
 
 #include "base/statistics.hh"
 #include "params/RegionProfiler.hh"
+#include "region_table.hh"
 #include "sim/sim_object.hh"
 
 namespace gem5
@@ -38,6 +39,7 @@ class RegionProfiler : public SimObject
     static RegionProfiler *_instance;
 
     const unsigned numRegions;
+    RegionTable table;
 
     struct ProfilerStats : public statistics::Group
     {
