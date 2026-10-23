@@ -62,6 +62,7 @@
 #include "mem/se_translating_port_proxy.hh"
 #include "mem/translating_port_proxy.hh"
 #include "params/BaseCPU.hh"
+#include "projetos/p06/region_profiler.hh"
 #include "sim/full_system.hh"
 #include "sim/process.hh"
 #include "sim/serialize.hh"
@@ -623,7 +624,14 @@ regionDefine(ThreadContext *tc, uint64_t id, uint64_t base, uint64_t tamanho)
             (unsigned long long)id, (unsigned long long)base,
             (unsigned long long)tamanho);
 
-    warn_once("RegionProfiler ainda não implementado");
+    auto *profiler = RegionProfiler::instance();
+
+    if (profiler == nullptr) {
+        warn_once("m5_region chamada sem RegionProfiler ativo");
+        return;
+    }
+
+    profiler->defineRegion(tc, id, base, tamanho);
 }
 
 } // namespace pseudo_inst

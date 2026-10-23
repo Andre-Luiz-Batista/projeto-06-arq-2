@@ -76,7 +76,7 @@ system.profiler = RegionProfiler(
     xbar=system.tol2bus,
 )
 
-binary = "tests/test-progs/hello/bin/x86/linux/hello"
+binary = "workloads/p06/teste_regiao"
 
 system.workload = SEWorkload.init_compatible(binary)
 
