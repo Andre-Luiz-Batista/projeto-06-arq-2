@@ -44,8 +44,14 @@ namespace
 void
 corpo(unsigned t, const uint64_t *v, const Config &c,
       uint64_t M, uint64_t *parciais, uint64_t passo,
-      std::atomic<uint64_t> &contador, Barreira &barreira)
+      std::atomic<uint64_t> &contador, Barreira &barreira,
+      uint64_t *somas_locais)
 {
+#ifdef CALIBRA_FASE_LOCAL
+    uint64_t soma_thread = 0;
+#else
+    (void)somas_locais;
+#endif
     bool sentido_local = false;
 
     const uint64_t atraso =
@@ -67,12 +73,21 @@ corpo(unsigned t, const uint64_t *v, const Config &c,
             soma += f(v[i], i, c);
         }
 
+#ifdef CALIBRA_FASE_LOCAL
+        soma_thread += soma;
+#else
         if (c.metodo == Metodo::Arvore) {
             parciais[b * passo] = soma;
         } else {
             contador.fetch_add(soma, std::memory_order_relaxed);
         }
+#endif
     }
+
+#ifdef CALIBRA_FASE_LOCAL
+    somas_locais[t * 8] = soma_thread;
+    return;
+#endif
 
     if (c.metodo == Metodo::Arvore) {
         barreira.esperar(sentido_local);
@@ -152,6 +167,10 @@ reduz(const uint64_t *v, const Config &c)
         parciais.get()[i] = 0;
     }
 
+    std::vector<uint64_t> somas_locais;
+#ifdef CALIBRA_FASE_LOCAL
+    somas_locais.resize(size_t(c.threads) * 8, 0);
+#endif
     auto contador = std::make_unique<Contador>();
     auto sinc = std::make_unique<Sincronizacao>(c.threads);
     auto *barreira = &sinc->barreira;
@@ -177,7 +196,7 @@ reduz(const uint64_t *v, const Config &c)
 
                 if (!cancelar.load(std::memory_order_relaxed)) {
                     corpo(t, v, c, M, parciais.get(), passo,
-                          contador->valor, *barreira);
+                          contador->valor, *barreira, somas_locais.data());
                 }
             });
         }
@@ -200,7 +219,8 @@ reduz(const uint64_t *v, const Config &c)
 #endif
 
     iniciar.store(true, std::memory_order_release);
-    corpo(0, v, c, M, parciais.get(), passo, contador->valor, *barreira);
+    corpo(0, v, c, M, parciais.get(), passo, contador->valor, *barreira,
+          somas_locais.data());
 
     for (auto &thread : threads) {
         thread.join();
@@ -208,6 +228,14 @@ reduz(const uint64_t *v, const Config &c)
 
 #ifdef USE_M5OPS
     m5_dump_stats(0, 0);
+#endif
+
+#ifdef CALIBRA_FASE_LOCAL
+    uint64_t soma = 0;
+    for (unsigned t = 0; t < c.threads; ++t) {
+        soma += somas_locais[size_t(t) * 8];
+    }
+    return soma;
 #endif
 
     if (c.metodo == Metodo::Arvore) {

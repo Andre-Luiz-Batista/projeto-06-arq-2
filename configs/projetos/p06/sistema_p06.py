@@ -16,7 +16,9 @@ ap.add_argument("--l2-size", default="1MiB")
 ap.add_argument("--no-profiler", action="store_true")
 ap.add_argument("--calibra-repeticoes", type=int)
 ap.add_argument(
-    "--calibra-modo", choices=["local", "barreira"], default="local"
+    "--calibra-modo",
+    choices=["local", "barreira", "atomicos"],
+    default="local",
 )
 ap.add_argument("binary")
 args = ap.parse_args()
@@ -96,11 +98,19 @@ if args.calibra_repeticoes is not None:
             str(args.seed),
             str(args.calibra_repeticoes),
         ]
-    else:
+    elif args.calibra_modo == "barreira":
         cmd = [
             args.binary,
             "barreira",
             str(args.threads),
+            str(args.calibra_repeticoes),
+        ]
+    else:
+        if args.threads != 2:
+            ap.error("Calibracao de atomicos exige --threads 2")
+        cmd = [
+            args.binary,
+            "atomicos",
             str(args.calibra_repeticoes),
         ]
 
