@@ -2,7 +2,7 @@ CXX = g++-13
 CXXFLAGS = -O2 -std=c++17 -Wall -Wextra -pthread
 
 FONTES = reducao.cc reduz.cc
-CABECALHOS = reducao.h
+CABECALHOS = reducao.h barreira.h
 LIBM5 = ../../util/m5/build/x86/out/libm5.a
 
 .PHONY: all nativo instrumentado tsan
