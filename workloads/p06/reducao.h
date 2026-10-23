@@ -4,6 +4,9 @@
 
 #ifdef USE_M5OPS
 #include <gem5/m5ops.h>
+#endif
+
+#if defined(USE_M5OPS) && !defined(DISABLE_P06_REGIONS)
 #include <gem5/p06_regions.h>
 
 #define P06_REGION(id, p, n) m5_region((id), (uint64_t)(p), (n))
