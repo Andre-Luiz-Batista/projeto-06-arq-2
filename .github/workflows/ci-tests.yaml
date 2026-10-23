@@ -79,7 +79,7 @@ jobs:
             matrix:
                 type: [fast, opt]
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/ubuntu-24.04_all-dependencies:latest
         needs: [pre-commit] # only runs if pre-commit passes.
         timeout-minutes: 60
@@ -137,7 +137,7 @@ jobs:
         # with Clang. It compiles build/ALL/gem5.fast to maximize the change
         # for compilation error to be exposed.
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/clang-version-19:latest
         needs: [pre-commit]
         timeout-minutes: 90
@@ -166,7 +166,7 @@ jobs:
                   brew update
                   brew install \
                     scons \
-                    python \
+                    python@3.12 \
                     pkg-config \
                     protobuf \
                     grpc \
@@ -177,18 +177,21 @@ jobs:
               uses: actions/cache/restore@v4
               with:
                   path: build/ALL
-                  key: macos-all-gem5-${{ matrix.type }}-${{ needs.get-date.outputs.date }}
+                  key: macos-python312-all-gem5-${{ matrix.type }}-${{ needs.get-date.outputs.date }}
                   restore-keys: |
-                      macos-all-gem5-${{ matrix.type }}
+                      macos-python312-all-gem5-${{ matrix.type }}
 
             - name: Compile gem5.${{ matrix.type }}
               working-directory: ${{ github.workspace }}
-              run: scons build/ALL/gem5.${{ matrix.type }} -j $(sysctl -n hw.ncpu)
+              run: |
+                  export PYTHON_CONFIG="$(brew --prefix python@3.12)/bin/python3.12-config"
+                  "$PYTHON_CONFIG" --includes
+                  scons build/ALL/gem5.${{ matrix.type }} -j $(sysctl -n hw.ncpu)
               timeout-minutes: 90
 
     testlib-quick-gem5-builds:
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/ubuntu-24.04_all-dependencies:latest
         needs: [pre-commit, testlib-quick-matrix, get-date]
         strategy:
@@ -233,7 +236,7 @@ jobs:
     testlib-quick-execution:
         name: quick-tests
         runs-on: [self-hosted, linux, x64]
-        if: github.event.pull_request.draft == false
+        if: github.repository == 'gem5/gem5' && (github.event.pull_request.draft == false)
         container: ghcr.io/gem5/ubuntu-24.04_all-dependencies:latest
         needs: [pre-commit, testlib-quick-matrix, testlib-quick-gem5-builds]
         timeout-minutes: 360 # 6 hours
@@ -280,6 +283,7 @@ jobs:
                   retention-days: 30
 
     gpu-tests:
+        if: github.repository == 'gem5/gem5'
         runs-on: [self-hosted, linux, x64]
         container: ghcr.io/gem5/gcn-gpu:latest
         timeout-minutes: 180

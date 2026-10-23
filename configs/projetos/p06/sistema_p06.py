@@ -17,9 +17,10 @@ ap.add_argument("--no-profiler", action="store_true")
 ap.add_argument("--calibra-repeticoes", type=int)
 ap.add_argument(
     "--calibra-modo",
-    choices=["local", "barreira", "atomicos"],
+    choices=["local", "barreira", "atomicos", "parciais", "atomico-local"],
     default="local",
 )
+ap.add_argument("--calibra-blocos", type=int)
 ap.add_argument("binary")
 args = ap.parse_args()
 
@@ -82,7 +83,22 @@ cmd = [
     str(args.seed),
 ]
 
-if args.calibra_repeticoes is not None:
+if args.calibra_modo in ("parciais", "atomico-local"):
+    if args.calibra_blocos is None or args.calibra_blocos <= 0:
+        ap.error("Este modo exige --calibra-blocos positivo")
+    if args.calibra_repeticoes is not None:
+        ap.error("Este modo nao utiliza --calibra-repeticoes")
+    if not args.no_profiler:
+        ap.error("Calibracao exige --no-profiler")
+    cmd = [
+        args.binary,
+        args.calibra_modo,
+        str(args.threads),
+        str(args.calibra_blocos),
+    ]
+elif args.calibra_blocos is not None:
+    ap.error("--calibra-blocos exige modo parciais ou atomico-local")
+elif args.calibra_repeticoes is not None:
     if args.calibra_repeticoes <= 0:
         ap.error("--calibra-repeticoes deve ser positivo")
     if not args.no_profiler:

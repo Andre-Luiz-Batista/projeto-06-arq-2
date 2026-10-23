@@ -52,7 +52,6 @@ from gem5.simulate.exit_event import ExitEvent
 m5.util.addToPath("../..")
 
 import devices
-import workloads
 from common import (
     MemConfig,
     ObjectList,
@@ -62,6 +61,8 @@ from common.cores.arm import (
     HPI,
     O3_ARM_v7a,
 )
+
+import workloads
 
 # Pre-defined CPU configurations. Each tuple must be ordered as : (cpu_class,
 # l1_icache_class, l1_dcache_class, walk_cache_class, l2_Cache_class). Any of

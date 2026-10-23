@@ -1,0 +1,3 @@
+cpu,p,n,metodo,b_previsto,m_previsto,tempo_previsto_s,status
+O3,4,262144,tree,256,1024,0.0015517388396096355,estimativa_modelo_kernels_isolados
+O3,4,262144,atomic,256,1024,0.001548470027376302,estimativa_modelo_kernels_isolados
