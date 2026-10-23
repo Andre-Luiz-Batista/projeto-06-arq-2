@@ -116,10 +116,91 @@ calibra_barreira(unsigned participantes, uint64_t repeticoes)
 
 }
 
+
+namespace
+{
+
+int
+calibra_atomicos(uint64_t repeticoes)
+{
+    struct alignas(4096) Contador
+    {
+        std::atomic<uint64_t> valor{0};
+    };
+
+    Contador contador;
+    std::atomic<bool> pronta{false};
+    std::atomic<bool> iniciar{false};
+
+    auto corpo = [&](unsigned t) {
+        for (uint64_t r = 0; r < repeticoes; ++r) {
+            while ((contador.valor.load(std::memory_order_acquire) & 1) != t) {
+            }
+
+            contador.valor.fetch_add(1, std::memory_order_acq_rel);
+        }
+    };
+
+    std::thread auxiliar([&] {
+        pronta.store(true, std::memory_order_release);
+
+        while (!iniciar.load(std::memory_order_acquire)) {
+        }
+
+        corpo(1);
+    });
+
+    while (!pronta.load(std::memory_order_acquire)) {
+    }
+
+#ifdef USE_M5OPS
+    m5_reset_stats(0, 0);
+#endif
+
+    iniciar.store(true, std::memory_order_release);
+    corpo(0);
+
+    while (contador.valor.load(std::memory_order_acquire) != 2 * repeticoes) {
+    }
+
+#ifdef USE_M5OPS
+    m5_dump_stats(0, 0);
+#endif
+
+    auxiliar.join();
+
+    const uint64_t obtido = contador.valor.load(std::memory_order_relaxed);
+    const uint64_t esperado = 2 * repeticoes;
+    const bool correto = obtido == esperado;
+
+    std::cout << "modo=atomicos"
+              << " P=2"
+              << " repeticoes=" << repeticoes
+              << " operacoes=" << esperado
+              << " contador=" << obtido
+              << (correto ? " OK\n" : " ERRO\n");
+
+    return correto ? 0 : 1;
+}
+
+}
+
 int
 main(int argc, char **argv)
 {
     try {
+        if (argc == 3 && std::string(argv[1]) == "atomicos") {
+            const uint64_t repeticoes = le_numero(argv[2]);
+
+            if (repeticoes == 0 ||
+                repeticoes > std::numeric_limits<uint64_t>::max() / 2) {
+                throw std::invalid_argument(
+                    "Repeticoes fora do intervalo");
+            }
+
+            return calibra_atomicos(repeticoes);
+        }
+
         if (argc == 4 && std::string(argv[1]) == "barreira") {
             const uint64_t participantes = le_numero(argv[2]);
             const uint64_t repeticoes = le_numero(argv[3]);
