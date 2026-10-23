@@ -3,7 +3,10 @@ import csv
 import json
 import math
 import re
+from decimal import Decimal
 from pathlib import Path
+
+from valida_regioes import validar
 
 
 def grava_csv(destino, linhas):
@@ -22,12 +25,6 @@ def main():
     ap.add_argument("--csv", type=Path, required=True)
     ap.add_argument("--preliminar", action="store_true")
     args = ap.parse_args()
-
-    if not args.preliminar:
-        ap.error(
-            "Validacao conservativa ainda pendente. "
-            "Use --preliminar somente para extracao diagnostica."
-        )
 
     arquivos = sorted(args.raiz.glob("*/execucao.json"))
     if len(arquivos) != 8:
@@ -81,8 +78,8 @@ def main():
             campos = linha.split()
             if len(campos) >= 2 and not campos[0].startswith("#"):
                 try:
-                    valor = float(campos[1])
-                except ValueError:
+                    valor = Decimal(campos[1])
+                except ArithmeticError:
                     continue
                 valores[campos[0]] = valor
                 contadores.append(
@@ -98,6 +95,15 @@ def main():
         if not all(math.isfinite(v) and v > 0 for v in (ticks, frequencia)):
             raise SystemExit(f"Tempo invalido: {pasta}")
 
+        metricas = {}
+        if not args.preliminar:
+            if meta["sem_profiler"]:
+                raise SystemExit(f"Execucao sem perfilador: {pasta}")
+            try:
+                metricas = validar(valores, c)
+            except ValueError as erro:
+                raise SystemExit(f"{pasta}: {erro}") from erro
+
         linhas.append(
             {
                 "n": c["n"],
@@ -108,9 +114,10 @@ def main():
                 "speedup": "",
                 "commit": meta["commit"],
                 "funcional": "OK",
-                "validacao_regioes": "PENDENTE",
+                "validacao_regioes": "PENDENTE" if args.preliminar else "OK",
                 "sem_profiler": meta["sem_profiler"],
                 "evidencia": str(pasta.resolve()),
+                **metricas,
             }
         )
 
@@ -126,12 +133,13 @@ def main():
         )
 
     grava_csv(args.csv, linhas)
-    destino_contadores = args.csv.with_name(args.csv.stem + "_contadores.csv")
+    destino_contadores = args.raiz / "contadores_roi.csv"
     grava_csv(destino_contadores, contadores)
     print(f"Gerados: {args.csv} e {destino_contadores}")
-    print(
-        "Extracao PRELIMINAR: nao comprova conservacao nem aceite do marco 2."
-    )
+    if args.preliminar:
+        print("Extracao PRELIMINAR: conservacao nao validada.")
+    else:
+        print("Verificacoes funcionais e conservativas passaram.")
 
 
 if __name__ == "__main__":
