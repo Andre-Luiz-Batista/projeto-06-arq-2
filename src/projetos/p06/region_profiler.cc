@@ -230,11 +230,15 @@ RegionProfiler::l1Access(unsigned core, const Packet *pkt, bool hit)
         return;
     }
 
+    const unsigned region = table.lookup(pkt->getAddr());
+
+    if ((pkt->isLockedRMW() && pkt->isRead()) || pkt->isAtomicOp()) {
+        stats.atomics[region]++;
+    }
+
     if (!pkt->isDemand()) {
         return;
     }
-
-    const unsigned region = table.lookup(pkt->getAddr());
 
     stats.l1Accesses[region]++;
 
@@ -247,11 +251,20 @@ RegionProfiler::l1Access(unsigned core, const Packet *pkt, bool hit)
 void
 RegionProfiler::l2Access(const Packet *pkt, bool hit)
 {
-    if (pkt == nullptr || !pkt->isDemand()) {
+    if (pkt == nullptr) {
         return;
     }
 
     const unsigned region = table.lookup(pkt->getAddr());
+
+    if (pkt->isEviction()) {
+        stats.l2Evictions[region]++;
+        return;
+    }
+
+    if (!pkt->isDemand()) {
+        return;
+    }
 
     stats.l2Accesses[region]++;
 
