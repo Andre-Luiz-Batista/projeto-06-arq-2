@@ -1,4 +1,4 @@
-CXX = g++-13
+CXX = g++
 CXXFLAGS = -O2 -std=c++17 -Wall -Wextra -pthread
 
 FONTES = reducao.cc reduz.cc
