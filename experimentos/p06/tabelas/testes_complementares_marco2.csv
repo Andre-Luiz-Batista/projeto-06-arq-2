@@ -1,0 +1,13 @@
+teste,metrica,observado,esperado,status,evidencia
+traducao_inicializada,regionsDefined,1,1,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-2
+traducao_inicializada,pagesMapped,16,16,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-2
+traducao_inicializada,pagesUnmapped,0,0,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-2
+traducao_inicializada,overlaps,0,0,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-2
+traducao_sem_toque,regionsDefined,1,1,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-1
+traducao_sem_toque,pagesMapped,0,0,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-1
+traducao_sem_toque,pagesUnmapped,16,16,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-1
+traducao_sem_toque,overlaps,0,0,OK,experimentos/p06/resultados/traducao-20261023-214035/modo-1
+vetor_maior_l2,l1Accesses::vetor,262144,262144,OK,experimentos/p06/resultados/vetor-maior-l2-20261023-214157
+vetor_maior_l2,l2Misses::vetor,32768,32768,OK,experimentos/p06/resultados/vetor-maior-l2-20261023-214157
+vetor_maior_l2,pagesUnmapped,0,0,OK,experimentos/p06/resultados/vetor-maior-l2-20261023-214157
+vetor_maior_l2,overlaps,0,0,OK,experimentos/p06/resultados/vetor-maior-l2-20261023-214157
