@@ -6,6 +6,6 @@ Source('region_profiler.cc')
 
 DebugFlag('RegionProf')
 
-# Etapa 3:
-# Source('region_table.cc')
-# GTest('region_table.test', 'region_table.test.cc')
+Source('region_table.cc')
+
+GTest('region_table.test', 'region_table.test.cc', 'region_table.cc')

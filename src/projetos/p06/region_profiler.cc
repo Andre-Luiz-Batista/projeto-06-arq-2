@@ -1,17 +1,48 @@
-
 #include "projetos/p06/region_profiler.hh"
 
 #include "base/logging.hh"
+#include "cpu/thread_context.hh"
 #include "debug/RegionProf.hh"
+#include "mem/cache/base.hh"
+#include "mem/cache/cache_probe_arg.hh"
+#include "mem/packet.hh"
+#include "mem/page_table.hh"
+#include "sim/process.hh"
 
 namespace gem5
 {
+class CacheListener : public ProbeListenerArgBase<CacheAccessProbeArg>
+{
+  public:
+    CacheListener(const std::string &name, RegionProfiler *rp, int core,
+                  bool hit)
+        : ProbeListenerArgBase(name), rp(rp), core(core), hit(hit)
+    {}
+
+    void
+    notify(const CacheAccessProbeArg &arg) override
+    {
+        if (core >= 0) {
+            rp->l1Access(core, arg.pkt, hit);
+        } else {
+            rp->l2Access(arg.pkt, hit);
+        }
+    }
+
+  private:
+    RegionProfiler *rp;
+    int core;
+    bool hit;
+};
 
 RegionProfiler *RegionProfiler::_instance = nullptr;
 
 RegionProfiler::RegionProfiler(const Params &p)
     : SimObject(p),
       numRegions(p.region_names.size()),
+      table(numRegions, 4096),
+      l1dCaches(p.l1d.begin(), p.l1d.end()),
+      l2Cache(p.l2),
       stats(this, numRegions, p.l1d.size(), p.region_names)
 {
     fatal_if(_instance != nullptr, "Apenas um RegionProfiler pode existir");
@@ -109,13 +140,108 @@ void
 RegionProfiler::defineRegion(ThreadContext *tc, uint64_t id, Addr vbase,
                              Addr size)
 {
-    // Implementaremos na Etapa 3.
+    fatal_if(tc == nullptr, "RegionProfiler: ThreadContext nulo");
+    fatal_if(id >= numRegions, "RegionProfiler: regiao invalida");
+
+    auto *process = tc->getProcessPtr();
+    fatal_if(process == nullptr, "RegionProfiler: processo inexistente");
+
+    auto *pageTable = process->pTable;
+    const Addr pageSize = pageTable->pageSize();
+
+    fatal_if(pageSize != 4096,
+             "RegionProfiler: tamanho de pagina diferente de 4096");
+
+    if (size == 0) {
+        return;
+    }
+
+    fatal_if(size - 1 > MaxAddr - vbase,
+             "RegionProfiler: intervalo virtual invalido");
+
+    const Addr lastAddr = vbase + size - 1;
+    const Addr firstPage = vbase / pageSize;
+    const Addr lastPage = lastAddr / pageSize;
+
+    stats.regionsDefined++;
+
+    for (Addr page = firstPage; page <= lastPage; ++page) {
+        const Addr vaddr = page * pageSize;
+        Addr paddr = 0;
+
+        if (!pageTable->translate(vaddr, paddr)) {
+            stats.pagesUnmapped++;
+        } else {
+            const Addr pfn = paddr / pageSize;
+
+            if (table.assign(pfn, static_cast<unsigned>(id))) {
+                stats.pagesMapped++;
+            } else {
+                stats.overlaps++;
+            }
+        }
+
+        if (page == lastPage) {
+            break;
+        }
+    }
+}
+
+void
+RegionProfiler::l1Access(unsigned core, const Packet *pkt, bool hit)
+{
+    if (pkt == nullptr || core >= l1dCaches.size()) {
+        return;
+    }
+
+    if (!pkt->isDemand()) {
+        return;
+    }
+
+    const unsigned region = table.lookup(pkt->getAddr());
+
+    stats.l1Accesses[region]++;
+
+    if (!hit) {
+        stats.l1Misses[region]++;
+        stats.l1MissesByCore[region][core]++;
+    }
+}
+
+void
+RegionProfiler::l2Access(const Packet *pkt, bool hit)
+{
+    if (pkt == nullptr || !pkt->isDemand()) {
+        return;
+    }
+
+    const unsigned region = table.lookup(pkt->getAddr());
+
+    stats.l2Accesses[region]++;
+
+    if (!hit) {
+        stats.l2Misses[region]++;
+    }
 }
 
 void
 RegionProfiler::regProbeListeners()
 {
-    // Implementaremos nas Etapas 4 e 5.
+    for (unsigned core = 0; core < l1dCaches.size(); ++core) {
+        auto *pm = l1dCaches[core]->getProbeManager();
+
+        listeners.push_back(
+            pm->connect<CacheListener>("Hit", this, core, true));
+
+        listeners.push_back(
+            pm->connect<CacheListener>("Miss", this, core, false));
+    }
+
+    auto *pm = l2Cache->getProbeManager();
+
+    listeners.push_back(pm->connect<CacheListener>("Hit", this, -1, true));
+
+    listeners.push_back(pm->connect<CacheListener>("Miss", this, -1, false));
 }
 
 } // namespace gem5
