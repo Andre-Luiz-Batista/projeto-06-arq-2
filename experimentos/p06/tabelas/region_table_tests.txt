@@ -1,0 +1,17 @@
+Running main() from ext/googletest/googletest/src/gtest_main.cc
+[==========] Running 4 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 4 tests from RegionTable
+[ RUN      ] RegionTable.EnderecoForaDasRegioesVaiParaOutros
+[       OK ] RegionTable.EnderecoForaDasRegioesVaiParaOutros (0 ms)
+[ RUN      ] RegionTable.PaginaAtribuidaRetornaRegiaoCorreta
+[       OK ] RegionTable.PaginaAtribuidaRetornaRegiaoCorreta (0 ms)
+[ RUN      ] RegionTable.SobreposicaoEntreRegioesEhDetectada
+[       OK ] RegionTable.SobreposicaoEntreRegioesEhDetectada (0 ms)
+[ RUN      ] RegionTable.ReatribuirMesmaRegiaoEhPermitido
+[       OK ] RegionTable.ReatribuirMesmaRegiaoEhPermitido (0 ms)
+[----------] 4 tests from RegionTable (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 4 tests.

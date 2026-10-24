@@ -1,0 +1,5 @@
+modo,atomics_contador,acessos_vetor,acessos_outros,snoops_regioes,fanout_ponderado,status,evidencia
+leitura,0,1024,2,0,0,OK,experimentos/p06/resultados/regressao-regioes-20261023-214335/modo-1
+atomicos,1000,0,2,0,0,OK,experimentos/p06/resultados/regressao-regioes-20261023-214335/modo-2
+outros,0,0,2050,0,0,OK,experimentos/p06/resultados/regressao-regioes-20261023-214335/modo-3
+alternancia,2000,1024,6,6003,6003,OK,experimentos/p06/resultados/regressao-regioes-20261023-214335/modo-4
