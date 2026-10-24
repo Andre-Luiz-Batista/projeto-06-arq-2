@@ -55,6 +55,18 @@
 namespace gem5
 {
 
+// P06: timing probes observe traffic without changing routing.
+void
+CoherentXBar::regProbePoints()
+{
+    BaseXBar::regProbePoints();
+
+    ppSnoopForward = new ProbePointArg<SnoopForwardProbeArg>(getProbeManager(),
+                                                             "SnoopForward");
+    ppSnoopResponse =
+        new ProbePointArg<PacketPtr>(getProbeManager(), "SnoopResponse");
+}
+
 CoherentXBar::CoherentXBar(const CoherentXBarParams &p)
     : BaseXBar(p), system(p.system), snoopFilter(p.snoop_filter),
       snoopResponseLatency(p.snoop_response_latency),
@@ -630,6 +642,9 @@ CoherentXBar::recvTimingSnoopResp(PacketPtr pkt, PortID cpu_side_port_id)
     // determine how long to be crossbar layer is busy
     Tick packetFinishTime = clockEdge(headerLatency) + pkt->payloadDelay;
 
+    // P06: notify once, after arbitration and before forwarding.
+    ppSnoopResponse->notify(pkt);
+
     // forward it either as a snoop response or a normal response
     if (forwardAsSnoop) {
         // this is a snoop response to a snoop request we forwarded,
@@ -718,6 +733,11 @@ CoherentXBar::forwardTiming(PacketPtr pkt, PortID exclude_cpu_side_port_id,
             p->sendTimingSnoopReq(pkt);
             fanout++;
         }
+    }
+
+    // P06: observe actual destinations in the timing forwarding path.
+    if (fanout > 0) {
+        ppSnoopForward->notify(SnoopForwardProbeArg{pkt, fanout});
     }
 
     // Stats for fanout of this forward operation

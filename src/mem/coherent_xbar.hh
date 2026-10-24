@@ -52,9 +52,17 @@
 #include "mem/snoop_filter.hh"
 #include "mem/xbar.hh"
 #include "params/CoherentXBar.hh"
+#include "sim/probe/probe.hh"
 
 namespace gem5
 {
+
+/** P06: packet and destination count of a forwarded timing snoop. */
+struct SnoopForwardProbeArg
+{
+    const Packet *pkt;
+    unsigned fanout;
+};
 
 /**
  * A coherent crossbar connects a number of (potentially) snooping
@@ -71,6 +79,9 @@ class CoherentXBar : public BaseXBar
 {
 
   protected:
+    // P06: observers of timing coherence traffic.
+    ProbePointArg<SnoopForwardProbeArg> *ppSnoopForward = nullptr;
+    ProbePointArg<PacketPtr> *ppSnoopResponse = nullptr;
 
     /**
      * Declare the layers of this crossbar, one vector for requests,
@@ -443,6 +454,9 @@ class CoherentXBar : public BaseXBar
     virtual ~CoherentXBar();
 
     virtual void regStats();
+
+    // P06: register the coherence observation points.
+    void regProbePoints() override;
 };
 
 } // namespace gem5
