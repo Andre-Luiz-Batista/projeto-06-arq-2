@@ -16,6 +16,7 @@ namespace gem5
 {
 
 class BaseCache;
+class CoherentXBar;
 class ThreadContext;
 class Packet;
 
@@ -38,6 +39,9 @@ class RegionProfiler : public SimObject
     void l1Access(unsigned core, const Packet *pkt, bool hit);
     void l2Access(const Packet *pkt, bool hit);
 
+    void snoopForwarded(const Packet *pkt, unsigned fanout);
+    void snoopResponse(const Packet *pkt);
+
     void regProbeListeners() override;
 
   private:
@@ -48,6 +52,7 @@ class RegionProfiler : public SimObject
 
     std::vector<BaseCache *> l1dCaches;
     BaseCache *l2Cache;
+    CoherentXBar *xbar;
 
     std::vector<ProbeListenerPtr<>> listeners;
 

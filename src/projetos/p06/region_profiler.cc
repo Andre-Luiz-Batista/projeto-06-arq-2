@@ -5,6 +5,7 @@
 #include "debug/RegionProf.hh"
 #include "mem/cache/base.hh"
 #include "mem/cache/cache_probe_arg.hh"
+#include "mem/coherent_xbar.hh"
 #include "mem/packet.hh"
 #include "mem/page_table.hh"
 #include "sim/process.hh"
@@ -35,6 +36,40 @@ class CacheListener : public ProbeListenerArgBase<CacheAccessProbeArg>
     bool hit;
 };
 
+class SnoopForwardListener : public ProbeListenerArgBase<SnoopForwardProbeArg>
+{
+  public:
+    SnoopForwardListener(const std::string &name, RegionProfiler *rp)
+        : ProbeListenerArgBase(name), rp(rp)
+    {}
+
+    void
+    notify(const SnoopForwardProbeArg &arg) override
+    {
+        rp->snoopForwarded(arg.pkt, arg.fanout);
+    }
+
+  private:
+    RegionProfiler *rp;
+};
+
+class SnoopResponseListener : public ProbeListenerArgBase<PacketPtr>
+{
+  public:
+    SnoopResponseListener(const std::string &name, RegionProfiler *rp)
+        : ProbeListenerArgBase(name), rp(rp)
+    {}
+
+    void
+    notify(const PacketPtr &pkt) override
+    {
+        rp->snoopResponse(pkt);
+    }
+
+  private:
+    RegionProfiler *rp;
+};
+
 RegionProfiler *RegionProfiler::_instance = nullptr;
 
 RegionProfiler::RegionProfiler(const Params &p)
@@ -43,6 +78,7 @@ RegionProfiler::RegionProfiler(const Params &p)
       table(numRegions, 4096),
       l1dCaches(p.l1d.begin(), p.l1d.end()),
       l2Cache(p.l2),
+      xbar(p.xbar),
       stats(this, numRegions, p.l1d.size(), p.region_names)
 {
     fatal_if(_instance != nullptr, "Apenas um RegionProfiler pode existir");
@@ -225,8 +261,36 @@ RegionProfiler::l2Access(const Packet *pkt, bool hit)
 }
 
 void
+RegionProfiler::snoopForwarded(const Packet *pkt, unsigned fanout)
+{
+    const unsigned region = table.lookup(pkt->getAddr());
+
+    stats.snoopsSent[region] += fanout;
+
+    if (pkt->isInvalidate()) {
+        stats.invSnoops[region] += fanout;
+    }
+}
+
+void
+RegionProfiler::snoopResponse(const Packet *pkt)
+{
+    if (pkt->hasData()) {
+        const unsigned region = table.lookup(pkt->getAddr());
+        stats.c2cTransfers[region]++;
+    }
+}
+
+void
 RegionProfiler::regProbeListeners()
 {
+    auto *xbarPm = xbar->getProbeManager();
+
+    listeners.push_back(
+        xbarPm->connect<SnoopForwardListener>("SnoopForward", this));
+    listeners.push_back(
+        xbarPm->connect<SnoopResponseListener>("SnoopResponse", this));
+
     for (unsigned core = 0; core < l1dCaches.size(); ++core) {
         auto *pm = l1dCaches[core]->getProbeManager();
 
