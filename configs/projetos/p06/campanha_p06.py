@@ -112,8 +112,6 @@ def main():
     else:
         saida.mkdir(parents=True)
 
-    saida.mkdir(parents=True)
-
     for comb in combinacoes():
         nome = (
             f"{comb['fase']}"
