@@ -16,17 +16,18 @@ SEMENTES = [1, 2, 3]
 
 
 def combinacoes():
-    for b, p, metodo in itertools.product(
-        (BLOCOS[3], BLOCOS[5]), (THREADS[0], THREADS[2]), METODOS
+    for n, b, p, metodo, semente in itertools.product(
+        TAMANHOS, BLOCOS, THREADS, METODOS, SEMENTES
     ):
         yield {
-            "n": TAMANHOS[0],
+            "fase": "principal",
+            "n": n,
             "b": b,
             "p": p,
             "metodo": metodo,
             "pad": 1,
             "custo": "ramp",
-            "semente": SEMENTES[0],
+            "semente": semente,
             "cpu": "timing",
         }
 
@@ -67,7 +68,12 @@ def main():
     ap.add_argument(
         "--saida",
         type=Path,
-        default=RAIZ / "experimentos/p06/resultados/piloto",
+        default=RAIZ / "experimentos/p06/resultados/principal",
+    )
+    ap.add_argument(
+        "--retomar",
+        action="store_true",
+        help="Continua uma campanha existente sem repetir execucoes concluidas",
     )
     args = ap.parse_args()
 
@@ -99,15 +105,62 @@ def main():
     saida = args.saida.resolve()
 
     if saida.exists():
-        raise SystemExit(f"Pasta existente preservada: {saida}")
+        if not args.retomar:
+            raise SystemExit(f"Pasta existente preservada: {saida}")
+    elif args.retomar:
+        raise SystemExit(f"Campanha inexistente: {saida}")
+    else:
+        saida.mkdir(parents=True)
 
     saida.mkdir(parents=True)
 
     for comb in combinacoes():
-        nome = f"{comb['metodo']}-p{comb['p']}-b{comb['b']}"
+        nome = (
+            f"{comb['fase']}"
+            f"-n{comb['n']}"
+            f"-b{comb['b']}"
+            f"-p{comb['p']}"
+            f"-{comb['metodo']}"
+            f"-s{comb['semente']}"
+        )
         pasta = saida / nome
-        pasta.mkdir()
+        arquivo_meta = pasta / "execucao.json"
         cmd = comando(comb, pasta, args.sem_profiler)
+
+        if pasta.exists():
+            if not args.retomar:
+                raise SystemExit(f"Execucao ja existente: {pasta}")
+
+            if not arquivo_meta.is_file():
+                raise SystemExit(f"Metadados ausentes: {pasta}")
+
+            anterior = json.loads(arquivo_meta.read_text())
+
+            if (
+                anterior.get("fatores") != comb
+                or anterior.get("commit") != commit
+                or anterior.get("binario_sha256") != resumo_binario
+                or anterior.get("sem_profiler") != args.sem_profiler
+                or anterior.get("comando") != cmd
+            ):
+                raise SystemExit(f"Metadados incompatíveis: {pasta}")
+
+            if anterior.get("concluida") and anterior.get("codigo_saida") == 0:
+                if not (pasta / "stats.txt").is_file():
+                    raise SystemExit(f"Estatisticas ausentes: {pasta}")
+                if not (pasta / "console.txt").is_file():
+                    raise SystemExit(f"Console ausente: {pasta}")
+
+                print(f"Ignorando execucao concluida: {nome}", flush=True)
+                continue
+
+            print(f"Execucao incompleta encontrada: {nome}", flush=True)
+            raise SystemExit(
+                f"Verifique {pasta} antes de repetir. "
+                "Nao sera sobrescrita automaticamente."
+            )
+
+        pasta.mkdir()
         meta = {
             "fatores": comb,
             "commit": commit,

@@ -201,19 +201,41 @@ RegionProfiler::defineRegion(ThreadContext *tc, uint64_t id, Addr vbase,
 
     stats.regionsDefined++;
 
+    DPRINTF(RegionProf,
+            "Regiao declarada: id=%llu vbase=%#llx size=%llu "
+            "paginas=[%llu, %llu]\n",
+            (unsigned long long)id, (unsigned long long)vbase,
+            (unsigned long long)size, (unsigned long long)firstPage,
+            (unsigned long long)lastPage);
+
     for (Addr page = firstPage; page <= lastPage; ++page) {
         const Addr vaddr = page * pageSize;
         Addr paddr = 0;
 
         if (!pageTable->translate(vaddr, paddr)) {
             stats.pagesUnmapped++;
+
+            DPRINTF(RegionProf, "Pagina nao mapeada: id=%llu vaddr=%#llx\n",
+                    (unsigned long long)id, (unsigned long long)vaddr);
         } else {
             const Addr pfn = paddr / pageSize;
 
             if (table.assign(pfn, static_cast<unsigned>(id))) {
                 stats.pagesMapped++;
+
+                DPRINTF(RegionProf,
+                        "Pagina mapeada: id=%llu vaddr=%#llx "
+                        "paddr=%#llx pfn=%llu\n",
+                        (unsigned long long)id, (unsigned long long)vaddr,
+                        (unsigned long long)paddr, (unsigned long long)pfn);
             } else {
                 stats.overlaps++;
+
+                DPRINTF(RegionProf,
+                        "Sobreposicao: id=%llu vaddr=%#llx "
+                        "pfn=%llu\n",
+                        (unsigned long long)id, (unsigned long long)vaddr,
+                        (unsigned long long)pfn);
             }
         }
 
@@ -231,6 +253,17 @@ RegionProfiler::l1Access(unsigned core, const Packet *pkt, bool hit)
     }
 
     const unsigned region = table.lookup(pkt->getAddr());
+
+    if (debug::RegionProf && pkt->isDemand() && region != table.outros()) {
+        static unsigned traceCount = 0;
+        DPRINTF(RegionProf,
+                "L1D: core=%u paddr=%#llx pfn=%llu "
+                "region=%u hit=%d\n",
+                core, (unsigned long long)pkt->getAddr(),
+                (unsigned long long)(pkt->getAddr() / 4096), region, hit);
+
+        ++traceCount;
+    }
 
     if ((pkt->isLockedRMW() && pkt->isRead()) || pkt->isAtomicOp()) {
         stats.atomics[region]++;
