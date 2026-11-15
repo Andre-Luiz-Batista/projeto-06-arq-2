@@ -27,8 +27,11 @@ def main():
     args = ap.parse_args()
 
     arquivos = sorted(args.raiz.glob("*/execucao.json"))
-    if len(arquivos) != 8:
-        raise SystemExit("Esperadas as oito execucoes completas do piloto.")
+    if len(arquivos) != 576:
+        raise SystemExit(
+            f"Esperadas 576 execucoes do nucleo fatorial; "
+            f"encontradas {len(arquivos)}."
+        )
 
     linhas = []
     contadores = []
@@ -42,20 +45,29 @@ def main():
             raise SystemExit(f"Execucao incompleta ou falha: {pasta}")
 
         c = meta["fatores"]
-        chave = (c["b"], c["p"], c["metodo"])
+        chave = (
+            c["n"],
+            c["b"],
+            c["p"],
+            c["metodo"],
+            c["pad"],
+            c["custo"],
+            c["semente"],
+            c["cpu"],
+        )
         if chave in chaves:
             raise SystemExit(f"Configuracao repetida: {pasta}")
         chaves.add(chave)
         identidades.add((meta["commit"], meta["binario_sha256"]))
 
         if (
-            c["n"] != 32768
-            or c["b"] not in (64, 1024)
-            or c["p"] not in (1, 4)
+            c["n"] not in (2**15, 2**18, 2**20)
+            or c["b"] not in tuple(4**k for k in range(8))
+            or c["p"] not in (1, 2, 4, 8)
             or c["metodo"] not in ("tree", "atomic")
             or c["pad"] != 1
             or c["custo"] != "ramp"
-            or c["semente"] != 1
+            or c["semente"] not in (1, 2, 3)
             or c["cpu"] != "timing"
         ):
             raise SystemExit(f"Fatores inesperados: {pasta}")
@@ -109,6 +121,10 @@ def main():
                 "n": c["n"],
                 "b": c["b"],
                 "p": c["p"],
+                "semente": c["semente"],
+                "pad": c["pad"],
+                "custo": c["custo"],
+                "cpu": c["cpu"],
                 "metodo": c["metodo"],
                 "tempo_s": ticks / frequencia,
                 "speedup": "",
@@ -121,12 +137,39 @@ def main():
             }
         )
 
+    if len(chaves) != 576:
+        raise SystemExit("A matriz fatorial nao esta completa.")
+
     if len(identidades) != 1:
         raise SystemExit("Execucoes usam commits ou binarios diferentes.")
 
     referencias = {
-        (r["b"], r["metodo"]): r["tempo_s"] for r in linhas if r["p"] == 1
+        (
+            r["n"],
+            r["b"],
+            r["metodo"],
+            r["semente"],
+            r["pad"],
+            r["custo"],
+            r["cpu"],
+        ): r["tempo_s"]
+        for r in linhas
+        if r["p"] == 1
     }
+
+    for linha in linhas:
+        chave = (
+            linha["n"],
+            linha["b"],
+            linha["metodo"],
+            linha["semente"],
+            linha["pad"],
+            linha["custo"],
+            linha["cpu"],
+        )
+
+        linha["speedup"] = referencias[chave] / linha["tempo_s"]
+
     for linha in linhas:
         linha["speedup"] = (
             referencias[(linha["b"], linha["metodo"])] / linha["tempo_s"]
