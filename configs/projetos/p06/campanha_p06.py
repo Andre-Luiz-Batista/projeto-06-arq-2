@@ -14,22 +14,38 @@ THREADS = [1, 2, 4, 8]
 METODOS = ["tree", "atomic"]
 SEMENTES = [1, 2, 3]
 
+FASES = {
+    "principal": (TAMANHOS, THREADS, METODOS, 1, "ramp", "timing"),
+    "padding": ([2**18], [8], ["tree"], 0, "ramp", "timing"),
+    "uniforme": ([2**18], [8], METODOS, 1, "uniform", "timing"),
+    "o3": ([2**18], [4], METODOS, 1, "ramp", "o3"),
+}
 
-def combinacoes():
-    for n, b, p, metodo, semente in itertools.product(
-        TAMANHOS, BLOCOS, THREADS, METODOS, SEMENTES
-    ):
-        yield {
-            "fase": "principal",
-            "n": n,
-            "b": b,
-            "p": p,
-            "metodo": metodo,
-            "pad": 1,
-            "custo": "ramp",
-            "semente": semente,
-            "cpu": "timing",
-        }
+
+def combinacoes(fase="principal"):
+    if fase == "dirigidos":
+        fases = ("padding", "uniforme", "o3")
+    elif fase == "completa":
+        fases = tuple(FASES)
+    else:
+        fases = (fase,)
+
+    for nome in fases:
+        tamanhos, threads, metodos, pad, custo, cpu = FASES[nome]
+        for n, b, p, metodo, semente in itertools.product(
+            tamanhos, BLOCOS, threads, metodos, SEMENTES
+        ):
+            yield {
+                "fase": nome,
+                "n": n,
+                "b": b,
+                "p": p,
+                "metodo": metodo,
+                "pad": pad,
+                "custo": custo,
+                "semente": semente,
+                "cpu": cpu,
+            }
 
 
 def comando(comb, pasta, sem_profiler):
@@ -66,9 +82,15 @@ def main():
     ap.add_argument("--sem-profiler", action="store_true")
     ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument(
+        "--fase",
+        choices=[*FASES, "dirigidos", "completa"],
+        default="principal",
+        help="Seleciona o conjunto de experimentos",
+    )
+    ap.add_argument(
         "--saida",
         type=Path,
-        default=RAIZ / "experimentos/p06/resultados/principal",
+        help="Diretorio de resultados (padrao conforme a fase)",
     )
     ap.add_argument(
         "--retomar",
@@ -81,9 +103,22 @@ def main():
         ap.error("--timeout deve ser positivo")
 
     if args.listar:
-        for comb in combinacoes():
+        for comb in combinacoes(args.fase):
             print(json.dumps(comb, ensure_ascii=False))
         return
+
+    raiz_resultados = RAIZ / "experimentos/p06/resultados"
+    if args.fase in ("principal", "completa"):
+        pasta_padrao = args.fase
+    else:
+        pasta_padrao = "dirigidos"
+
+    saida = (args.saida or raiz_resultados / pasta_padrao).resolve()
+    principal = (raiz_resultados / "principal").resolve()
+    if args.fase != "principal" and (
+        saida == principal or principal in saida.parents
+    ):
+        ap.error("Os resultados dirigidos nao devem ser gravados em principal")
 
     alteracoes = subprocess.check_output(
         ["git", "status", "--porcelain", "--untracked-files=normal"],
@@ -102,7 +137,6 @@ def main():
         raise SystemExit("Compile com: make -C workloads/p06 instrumentado")
 
     resumo_binario = hashlib.sha256(binario.read_bytes()).hexdigest()
-    saida = args.saida.resolve()
 
     if saida.exists():
         if not args.retomar:
@@ -112,7 +146,7 @@ def main():
     else:
         saida.mkdir(parents=True)
 
-    for comb in combinacoes():
+    for comb in combinacoes(args.fase):
         nome = (
             f"{comb['fase']}"
             f"-n{comb['n']}"
