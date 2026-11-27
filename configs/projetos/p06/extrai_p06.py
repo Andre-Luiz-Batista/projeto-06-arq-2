@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extrai e valida o nucleo fatorial do P06 (TA2, secoes 3.8.3 e 15.10)."""
+"""Extrai e valida o nucleo fatorial e os dirigidos do P06 (TA2, secoes 3.8.3 e 15.10)."""
 import argparse
 import csv
 import itertools
@@ -40,6 +40,18 @@ ESPERADAS = set(
         ("timing",),
     )
 )
+FASES_DIRIGIDAS = {
+    "padding": (8, ("tree",), 0, "ramp", "timing"),
+    "uniforme": (8, ("tree", "atomic"), 1, "uniform", "timing"),
+    "o3": (4, ("tree", "atomic"), 1, "ramp", "o3"),
+}
+ESPERADAS_DIRIGIDOS = {
+    (2**18, b, p, metodo, pad, custo, semente, cpu): fase
+    for fase, (p, metodos, pad, custo, cpu) in FASES_DIRIGIDAS.items()
+    for b, metodo, semente in itertools.product(
+        (4**k for k in range(8)), metodos, (1, 2, 3)
+    )
+}
 INICIO = "---------- Begin Simulation Statistics ----------"
 FIM = "---------- End Simulation Statistics   ----------"
 PROF = "system.profiler."
@@ -243,7 +255,9 @@ def chave_base(r):
 def calcula_speedup(linhas):
     bases = {chave_base(r): r["tempo_s"] for r in linhas if r["p"] == 1}
     for r in linhas:
-        r["speedup"] = bases[chave_base(r)] / r["tempo_s"]
+        base = bases.get(chave_base(r))
+        # Nao usar uma referencia com outro padding, custo ou CPU.
+        r["speedup"] = base / r["tempo_s"] if base is not None else None
 
 
 def resumo_ic(valores):
@@ -266,9 +280,17 @@ def agrega(linhas):
         linha = dict(zip(fatores, chave))
         linha["repeticoes"] = len(grupo)
         for metrica in ("tempo_s", "speedup"):
-            media, dp, inf, sup = resumo_ic([r[metrica] for r in grupo])
+            valores = [r[metrica] for r in grupo]
+            if all(v is None for v in valores):
+                medidas = (None,) * 4
+            else:
+                exige(
+                    all(v is not None for v in valores),
+                    f"Referencias parciais para {metrica}",
+                )
+                medidas = resumo_ic(valores)
             for sufixo, v in zip(
-                ("media", "dp", "ic95_inf", "ic95_sup"), (media, dp, inf, sup)
+                ("media", "dp", "ic95_inf", "ic95_sup"), medidas
             ):
                 linha[f"{metrica}_{sufixo}"] = v
         resumo.append(linha)
@@ -313,13 +335,67 @@ def grava_csv(destino, linhas):
         escritor.writerows(linhas)
 
 
+def identidade_principal(arquivo):
+    """Confere a tabela principal previamente validada, sem reextraí-la."""
+    with arquivo.open(newline="", encoding="utf-8") as entrada:
+        linhas = list(csv.DictReader(entrada))
+    igual("registros principais", len(linhas), len(ESPERADAS))
+    chaves, identidades = set(), set()
+    for r in linhas:
+        exige(
+            r["fase"] == "principal"
+            and r["funcional"] == "OK"
+            and r["validacao_regioes"] == "OK"
+            and r["sem_profiler"] == "False",
+            "Tabela principal sem validacao ou sem perfilador",
+        )
+        chave = tuple(
+            int(r[k]) if k in ("n", "b", "p", "pad", "semente") else r[k]
+            for k in FATORES
+        )
+        exige(
+            chave in ESPERADAS and chave not in chaves,
+            "Configuracao principal inesperada ou repetida",
+        )
+        chaves.add(chave)
+        identidades.add((r["commit"], r["binario_sha256"]))
+    igual("matriz principal", chaves, ESPERADAS)
+    igual("identidades principais", len(identidades), 1)
+    return next(iter(identidades))
+
+
+def verifica_l2(meta):
+    cmd = meta["comando"]
+    exige(cmd.count("--l2-size") == 1, "Opcao --l2-size ausente ou repetida")
+    i = cmd.index("--l2-size")
+    exige(i + 1 < len(cmd) and cmd[i + 1] == "1MiB", "L2 diferente de 1MiB")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--raiz", type=Path, required=True)
     ap.add_argument("--csv", type=Path, required=True)
+    ap.add_argument(
+        "--fase", choices=("principal", "dirigidos"), default="principal"
+    )
+    ap.add_argument(
+        "--principal-csv",
+        type=Path,
+        help="Tabela principal validada (obrigatoria para dirigidos)",
+    )
     args = ap.parse_args()
+    dirigidos = args.fase == "dirigidos"
+    if dirigidos and args.principal_csv is None:
+        ap.error("--fase dirigidos exige --principal-csv")
+    if not dirigidos and args.principal_csv is not None:
+        ap.error("--principal-csv somente se aplica aos dirigidos")
+    esperadas = (
+        ESPERADAS_DIRIGIDOS
+        if dirigidos
+        else dict.fromkeys(ESPERADAS, "principal")
+    )
     arquivos = sorted(args.raiz.glob("*/execucao.json"))
-    igual("numero de execucoes", len(arquivos), len(ESPERADAS))
+    igual("numero de execucoes", len(arquivos), len(esperadas))
     linhas, chaves, identidades = [], set(), set()
     destinos = [
         args.csv,
@@ -332,7 +408,16 @@ def main():
         len({p.resolve() for p in destinos}) == len(destinos),
         "Destinos CSV coincidentes",
     )
-    # Nao publicar CSV parcial se alguma das 576 verificacoes falhar.
+    if dirigidos:
+        # Preserva as tabelas existentes, inclusive as do nucleo fatorial.
+        exige(
+            not any(p.exists() for p in destinos),
+            "CSV de destino ja existe; preserve-o ou escolha outro destino",
+        )
+        commit_principal, hash_principal = identidade_principal(
+            args.principal_csv
+        )
+    # Nao publicar CSV parcial se alguma verificacao falhar.
     with tempfile.TemporaryDirectory(prefix="extrai-p06-") as temp:
         tmp = [Path(temp) / f"{i}.csv" for i in range(len(destinos))]
         with tmp[1].open("w", newline="", encoding="utf-8") as arq_raw, tmp[
@@ -358,9 +443,16 @@ def main():
                     c = meta["fatores"]
                     chave = tuple(c[k] for k in FATORES)
                     exige(
-                        c["fase"] == "principal" and chave in ESPERADAS,
+                        chave in esperadas and c["fase"] == esperadas[chave],
                         "Fatores inesperados",
                     )
+                    if dirigidos:
+                        verifica_l2(meta)
+                        igual(
+                            "SHA256 de reduz em relacao ao principal",
+                            meta["binario_sha256"],
+                            hash_principal,
+                        )
                     exige(chave not in chaves, "Configuracao repetida")
                     chaves.add(chave)
                     identidades.add((meta["commit"], meta["binario_sha256"]))
@@ -409,19 +501,37 @@ def main():
                     raise SystemExit(f"{pasta}: {erro}") from erro
                 if i % 48 == 0:
                     print(f"Validadas: {i}/{len(arquivos)}", flush=True)
-        igual("matriz fatorial", chaves, ESPERADAS)
+        igual("matriz experimental", chaves, set(esperadas))
         linhas.sort(key=lambda r: tuple(r[k] for k in FATORES))
         calcula_speedup(linhas)
         resumo, otimos = agrega(linhas)
-        igual("configuracoes agregadas", len(resumo), 192)
-        igual("grupos de B otimo", len(otimos), 24)
+        igual("configuracoes agregadas", len(resumo), 40 if dirigidos else 192)
+        igual("grupos de B otimo", len(otimos), 5 if dirigidos else 24)
+        if dirigidos:
+            exige(
+                all(r["speedup"] is None for r in linhas),
+                "Referencia P=1 inesperada nos dirigidos",
+            )
         grava_csv(tmp[0], linhas)
         grava_csv(tmp[3], resumo)
         grava_csv(tmp[4], otimos)
         for origem, destino in zip(tmp, destinos):
             destino.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(origem, destino)
-    print("576 execucoes: verificacoes funcionais e conservativas passaram.")
+    print(
+        f"{len(arquivos)} execucoes: verificacoes funcionais e conservativas passaram."
+    )
+    if dirigidos:
+        commit_dirigidos, _ = next(iter(identidades))
+        print("SHA256 do workload igual ao da campanha principal.")
+        print(f"Commit principal: {commit_principal}")
+        print(f"Commit dirigidos: {commit_dirigidos}")
+        print(
+            "Identidade do gem5.opt entre campanhas nao verificavel pelos metadados."
+        )
+        print(
+            "Speedup dos dirigidos: vazio por ausencia de referencia P=1 equivalente."
+        )
     print(
         "Mapeamento inicial das paginas: nao comprovado pelos contadores da ROI."
     )
